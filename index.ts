@@ -1,4 +1,4 @@
-import { App, getEnv, redirect } from "@elements/app";
+import { App, env, redirect } from "@elements/app";
 import config from "#config";
 import home from "#app/pages/home";
 import post from "#app/pages/post";
@@ -19,7 +19,7 @@ import { PublishDuePostsJob } from "#app/jobs/publish-due-posts";
 import { ExpireCompPlansJob } from "#app/jobs/expire-comp-plans";
 import { stripeConfigured } from "#app/shared/stripe";
 
-if (getEnv() === "production" && !stripeConfigured()) {
+if (env() === "production" && !stripeConfigured()) {
   throw new Error("STRIPE_SECRET_KEY is required in production.");
 }
 
