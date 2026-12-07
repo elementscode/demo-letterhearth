@@ -1,4 +1,4 @@
-import { sql, tx, ValidationError, NotFoundError } from "@elements/app";
+import { ValidationError, NotFoundError, db } from "@elements/app";
 import { marked } from "marked";
 import { isWriterOrThrow } from "#app/shared/services/auth";
 import { PublishDuePostsJob } from "#app/jobs/publish-due-posts";
@@ -93,11 +93,11 @@ export function slugify(title: string): string {
 }
 
 export function listPublished(): PostSummary[] {
-  let rows = sql<Post>(`
+  let rows = db.query<Post>`
     select id, updatedAt, title, slug, body, access, publishAt, sentAt, recipientCount from posts
     where publishAt is not null and publishAt <= now()
     order by publishAt desc
-  `).all();
+  `.all();
 
   return rows.map((p) => ({
     id: p.id,
@@ -110,17 +110,17 @@ export function listPublished(): PostSummary[] {
 }
 
 export function getPublishedBySlug(slug: string): Post {
-  return sql<Post>(`
+  return db.query<Post>`
     select id, updatedAt, title, slug, body, access, publishAt, sentAt, recipientCount from posts
     where slug = ${slug} and publishAt is not null and publishAt <= now()
-  `).firstOrThrow("post not found");
+  `.firstOrThrow("post not found");
 }
 
 export function listAll(): Post[] {
-  return sql<Post>(`
+  return db.query<Post>`
     select id, updatedAt, title, slug, body, access, publishAt, sentAt, recipientCount from posts
     order by coalesce(publishAt, updatedAt) desc
-  `).all();
+  `.all();
 }
 
 export function getById(id: string): Post {
@@ -128,7 +128,7 @@ export function getById(id: string): Post {
     throw new NotFoundError("post not found");
   }
 
-  return sql<Post>(`select id, updatedAt, title, slug, body, access, publishAt, sentAt, recipientCount from posts where id = ${id}`).firstOrThrow("post not found");
+  return db.query<Post>`select id, updatedAt, title, slug, body, access, publishAt, sentAt, recipientCount from posts where id = ${id}`.firstOrThrow("post not found");
 }
 
 function checkInput(input: PostInput) {
@@ -144,7 +144,7 @@ function checkInput(input: PostInput) {
     throw new ValidationError({ access: ["choose free or paid"] });
   }
 
-  let taken = sql<{ id: string }>(`select id from posts where slug = ${input.slug}`).first();
+  let taken = db.query<{ id: string }>`select id from posts where slug = ${input.slug}`.first();
 
   return taken?.id;
 }
@@ -175,28 +175,28 @@ export function savePost(id: string | null, input: PostInput, when: PublishWhen)
   let now = when === "now";
   let at = when instanceof Date ? when : null;
 
-  return tx(() => {
+  return db.tx(() => {
     let post: Post;
 
     if (id) {
       let current = getById(id);
       let sent = current.sentAt !== null;
 
-      post = sql<Post>(`
+      post = db.query<Post>`
         update posts
            set title = ${input.title.trim()}, slug = ${input.slug}, body = ${input.body},
                access = ${sent ? current.access : input.access},
                publishAt = case when ${sent} then publishAt when ${now} then now() else ${at}::timestamptz end
          where id = ${id}
         returning id, updatedAt, title, slug, body, access, publishAt, sentAt, recipientCount
-      `).firstOrThrow("post not found");
+      `.firstOrThrow("post not found");
     } else {
-      post = sql<Post>(`
+      post = db.query<Post>`
         insert into posts (title, slug, body, access, publishAt)
         values (${input.title.trim()}, ${input.slug}, ${input.body}, ${input.access},
                 case when ${now} then now() else ${at}::timestamptz end)
         returning id, updatedAt, title, slug, body, access, publishAt, sentAt, recipientCount
-      `).firstOrThrow();
+      `.firstOrThrow();
     }
 
     if (now && !post.sentAt) {
@@ -211,7 +211,7 @@ export function savePost(id: string | null, input: PostInput, when: PublishWhen)
 export function deletePost(id: string) {
   isWriterOrThrow();
 
-  sql(`delete from posts where id = ${id} and sentAt is null`);
+  db.query`delete from posts where id = ${id} and sentAt is null`;
 }
 
 /** A post split where the paywall falls: the teaser, and everything after it. */

@@ -1,4 +1,4 @@
-import { test, assert, equal, sql, AuthError, ForbiddenError, NotFoundError, ValidationError } from "@elements/app";
+import { test, assert, equal, AuthError, ForbiddenError, NotFoundError, ValidationError, db } from "@elements/app";
 import { testCheckout } from "#app/shared/stripe";
 import { fakeRequest, fakeResponse, signInReader, throws, unique } from "#app/shared/testing/fixtures";
 import {
@@ -12,24 +12,24 @@ import {
 import route from "./index";
 
 function subscriberRow(email: string) {
-  return sql<{
+  return db.query<{
     plan: string;
     stripeSubscriptionId: string | null;
     subscriptionStatus: string | null;
     currentPeriodEnd: Date | null;
     paidSince: Date | null;
-  }>(`
+  }>`
     select plan, stripeSubscriptionId, subscriptionStatus, currentPeriodEnd, paidSince
     from subscribers
     where email = ${email}
-  `).firstOrThrow();
+  `.firstOrThrow();
 }
 
 function paidWelcomes(subscriberId: string): number {
-  return sql(`
+  return db.query`
     select 1 from elements.jobs
     where path like '%SendWelcomeJob' and (fields->>'paid')::boolean and fields->>'subscriberId' = ${subscriberId}
-  `).all().length;
+  `.all().length;
 }
 
 test("test checkout", () => {
@@ -85,7 +85,7 @@ test("test checkout", () => {
     assert(view.cancelAtPeriodEnd);
     equal(view.plan, "paid", "access lasts until the period ends");
 
-    sql(`update subscribers set currentPeriodEnd = now() - interval '1 minute' where id = ${sub.id}`);
+    db.query`update subscribers set currentPeriodEnd = now() - interval '1 minute' where id = ${sub.id}`;
     equal(expireCompPlans(), 1);
     equal(subscriberRow(sub.email).plan, "free");
   });

@@ -4,11 +4,11 @@ import {
   getAppUrl,
   session,
   sql,
-  tx,
   AuthError,
   ForbiddenError,
   LiveTable,
   ValidationError,
+  db,
 } from "@elements/app";
 import config from "#config";
 import { stripe, testCheckout } from "#app/shared/stripe";
@@ -77,10 +77,10 @@ export interface SubscriberStats {
  * it on this channel.
  */
 export let subscribers: LiveTable<SubscriberRow> = new LiveTable<SubscriberRow>({
-  select: () => sql<SubscriberRow>(`
+  select: () => sql`
     select id, createdAt, email, plan, emailsEnabled, cancelAtPeriodEnd, currentPeriodEnd
     from subscribers
-  `),
+  `,
   insert: () => {
     throw new ForbiddenError();
   },
@@ -112,11 +112,11 @@ export function isEmail(address: string): boolean {
 }
 
 export function getSubscriber(id: string): Subscriber | undefined {
-  return sql<Subscriber>(`
+  return db.query<Subscriber>`
     select id, createdAt, email, plan, emailsEnabled, unsubscribeToken, stripeCustomerId,
       stripeSubscriptionId, subscriptionStatus, currentPeriodEnd, cancelAtPeriodEnd, paidSince
     from subscribers where id = ${id}
-  `).first();
+  `.first();
 }
 
 /** The signed-in reader, or undefined for a visitor or the writer. */
@@ -162,8 +162,8 @@ export async function subscribe(address: string, plan: Plan): Promise<SubscribeR
     throw new ValidationError("you're signed in as the writer; sign out to subscribe as a reader");
   }
 
-  let existing = sql<Subscriber>(`select id, createdAt, email, plan, emailsEnabled, unsubscribeToken, stripeCustomerId,
-      stripeSubscriptionId, subscriptionStatus, currentPeriodEnd, cancelAtPeriodEnd, paidSince from subscribers where email = ${to}`).first();
+  let existing = db.query<Subscriber>`select id, createdAt, email, plan, emailsEnabled, unsubscribeToken, stripeCustomerId,
+      stripeSubscriptionId, subscriptionStatus, currentPeriodEnd, cancelAtPeriodEnd, paidSince from subscribers where email = ${to}`.first();
 
   if (existing) {
     if (session.get("userId") !== existing.id) {
@@ -172,7 +172,7 @@ export async function subscribe(address: string, plan: Plan): Promise<SubscribeR
     }
 
     if (!existing.emailsEnabled) {
-      sql(`update subscribers set emailsEnabled = true where id = ${existing.id}`);
+      db.query`update subscribers set emailsEnabled = true where id = ${existing.id}`;
     }
 
     if (plan === "paid" && existing.plan === "free") {
@@ -182,13 +182,13 @@ export async function subscribe(address: string, plan: Plan): Promise<SubscribeR
     return { status: "already" };
   }
 
-  let subscriber = tx(() => {
-    let row = sql<Subscriber>(`
+  let subscriber = db.tx(() => {
+    let row = db.query<Subscriber>`
       insert into subscribers (email) values (${to})
       on conflict (email) do nothing
       returning id, createdAt, email, plan, emailsEnabled, unsubscribeToken, stripeCustomerId,
       stripeSubscriptionId, subscriptionStatus, currentPeriodEnd, cancelAtPeriodEnd, paidSince
-    `).first();
+    `.first();
 
     if (row) {
       new SendWelcomeJob({ subscriberId: row.id }).schedule();
@@ -307,7 +307,7 @@ export function recordSubscription(sub: SubscriptionState, subscriberId?: string
   let plan: Plan = isPaidStatus(sub.status) ? "paid" : "free";
 
   let rows = subscriberId
-    ? sql<{ id: string }>(`
+    ? db.query<{ id: string }>`
         update subscribers
            set stripeSubscriptionId = ${sub.id}, stripeCustomerId = ${sub.customerId},
                subscriptionStatus = ${sub.status}, currentPeriodEnd = ${sub.currentPeriodEnd},
@@ -315,15 +315,15 @@ export function recordSubscription(sub: SubscriptionState, subscriberId?: string
                paidSince = case when ${plan} = 'paid' then paidSince end
          where id = ${subscriberId}
         returning id
-      `).all()
-    : sql<{ id: string }>(`
+      `.all()
+    : db.query<{ id: string }>`
         update subscribers
            set subscriptionStatus = ${sub.status}, currentPeriodEnd = ${sub.currentPeriodEnd},
                cancelAtPeriodEnd = ${sub.cancelAtPeriodEnd}, plan = ${plan},
                paidSince = case when ${plan} = 'paid' then paidSince end
          where stripeSubscriptionId = ${sub.id}
         returning id
-      `).all();
+      `.all();
 
   for (let row of rows) {
     markPaidOnce(row.id);
@@ -370,12 +370,12 @@ export function isTestSubscription(stripeSubscriptionId: string | null): boolean
  * paid welcome then and only then.
  */
 function markPaidOnce(subscriberId: string) {
-  tx(() => {
-    let first = sql<{ id: string }>(`
+  db.tx(() => {
+    let first = db.query<{ id: string }>`
       update subscribers set paidSince = now()
        where id = ${subscriberId} and plan = 'paid' and paidSince is null
       returning id
-    `).first();
+    `.first();
 
     if (first) {
       new SendWelcomeJob({ subscriberId, paid: true }).schedule();
@@ -410,7 +410,7 @@ async function setCancelAtPeriodEnd(cancel: boolean): Promise<AccountView> {
     await stripe().subscriptions.update(subscriber.stripeSubscriptionId, { cancel_at_period_end: cancel });
     await syncSubscription(subscriber.stripeSubscriptionId);
   } else {
-    sql(`update subscribers set cancelAtPeriodEnd = ${cancel} where id = ${subscriber.id}`);
+    db.query`update subscribers set cancelAtPeriodEnd = ${cancel} where id = ${subscriber.id}`;
   }
 
   return accountView(getSubscriber(subscriber.id)!);
@@ -421,20 +421,20 @@ async function setCancelAtPeriodEnd(cancel: boolean): Promise<AccountView> {
  * cancel. Stripe ends its own.
  */
 export function expireCompPlans(): number {
-  return sql<{ id: string }>(`
+  return db.query<{ id: string }>`
     update subscribers
        set plan = 'free', subscriptionStatus = 'canceled', cancelAtPeriodEnd = false
      where plan = 'paid' and (stripeSubscriptionId is null or stripeSubscriptionId like 'test\_%')
        and cancelAtPeriodEnd and currentPeriodEnd <= now()
     returning id
-  `).all().length;
+  `.all().length;
 }
 
 /** @rpc */
 export function setEmailsEnabled(enabled: boolean): AccountView {
   let subscriber = currentSubscriberOrThrow();
 
-  sql(`update subscribers set emailsEnabled = ${enabled} where id = ${subscriber.id}`);
+  db.query`update subscribers set emailsEnabled = ${enabled} where id = ${subscriber.id}`;
 
   return accountView(getSubscriber(subscriber.id)!);
 }
@@ -445,11 +445,11 @@ export function unsubscribeByToken(token: string): { email: string; plan: Plan }
     return undefined;
   }
 
-  return sql<{ email: string; plan: Plan }>(`
+  return db.query<{ email: string; plan: Plan }>`
     update subscribers set emailsEnabled = false
      where unsubscribeToken = ${token}
     returning email, plan
-  `).first();
+  `.first();
 }
 
 /** @rpc */
@@ -458,9 +458,9 @@ export function resubscribeByToken(token: string): boolean {
     return false;
   }
 
-  return sql(`
+  return db.query`
     update subscribers set emailsEnabled = true where unsubscribeToken = ${token} returning id
-  `).all().length > 0;
+  `.all().length > 0;
 }
 
 export function isUuid(value: string): boolean {
@@ -480,9 +480,9 @@ export function unsubscribeHeaders(subscriber: { unsubscribeToken: string }): Re
 }
 
 function sendSigninLink(subscriber: Subscriber) {
-  let row = sql<{ token: string }>(`
+  let row = db.query<{ token: string }>`
     insert into signinTokens (subscriberId) values (${subscriber.id}) returning token
-  `).firstOrThrow();
+  `.firstOrThrow();
 
   email({
     to: subscriber.email,
@@ -508,8 +508,8 @@ export function requestSigninLink(address: string) {
     throw new ValidationError({ email: ["enter a valid email address"] });
   }
 
-  let subscriber = sql<Subscriber>(`select id, createdAt, email, plan, emailsEnabled, unsubscribeToken, stripeCustomerId,
-      stripeSubscriptionId, subscriptionStatus, currentPeriodEnd, cancelAtPeriodEnd, paidSince from subscribers where email = ${to}`).first();
+  let subscriber = db.query<Subscriber>`select id, createdAt, email, plan, emailsEnabled, unsubscribeToken, stripeCustomerId,
+      stripeSubscriptionId, subscriptionStatus, currentPeriodEnd, cancelAtPeriodEnd, paidSince from subscribers where email = ${to}`.first();
 
   if (subscriber) {
     sendSigninLink(subscriber);
@@ -522,12 +522,12 @@ export function consumeSigninToken(token: string): boolean {
     return false;
   }
 
-  let row = sql<{ subscriberId: string; email: string }>(`
+  let row = db.query<{ subscriberId: string; email: string }>`
     update signinTokens t set usedAt = now()
       from subscribers s
      where t.token = ${token} and t.usedAt is null and t.expiresAt > now() and s.id = t.subscriberId
     returning t.subscriberId, s.email
-  `).first();
+  `.first();
 
   if (!row) {
     return false;
@@ -545,9 +545,9 @@ export interface Audience {
 
 /** Who a post would be emailed to right now. */
 export function audience(): Audience {
-  return sql<Audience>(`
+  return db.query<Audience>`
     select count(*) filter (where plan = 'paid')::int as paid,
            count(*) filter (where plan = 'free')::int as free
       from subscribers where emailsEnabled
-  `).firstOrThrow();
+  `.firstOrThrow();
 }

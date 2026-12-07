@@ -1,4 +1,4 @@
-import { test, assert, equal, sql } from "@elements/app";
+import { test, assert, equal, db } from "@elements/app";
 import { addPost, fakeRequest, fakeResponse, signInReader, unique } from "#app/shared/testing/fixtures";
 import route from "./index";
 
@@ -8,9 +8,9 @@ test("home page", () => {
     let newer = unique("newer");
     let draft = unique("draft");
     let soon = unique("soon");
-    sql(`insert into posts (title, slug, body, access, publishAt) values ('Newer', ${newer}, 'x', 'paid', now() - interval '1 hour')`);
-    sql(`insert into posts (title, slug, body, access) values ('Draft', ${draft}, 'x', 'free')`);
-    sql(`insert into posts (title, slug, body, access, publishAt) values ('Soon', ${soon}, 'x', 'free', now() + interval '1 day')`);
+    db.query`insert into posts (title, slug, body, access, publishAt) values ('Newer', ${newer}, 'x', 'paid', now() - interval '1 hour')`;
+    db.query`insert into posts (title, slug, body, access) values ('Draft', ${draft}, 'x', 'free')`;
+    db.query`insert into posts (title, slug, body, access, publishAt) values ('Soon', ${soon}, 'x', 'free', now() + interval '1 day')`;
 
     let page = (route(fakeRequest(), fakeResponse) as any).attrs;
     let mine = [older, newer, draft, soon];

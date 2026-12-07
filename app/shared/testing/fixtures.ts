@@ -1,4 +1,4 @@
-import { session, sql } from "@elements/app";
+import { session, db } from "@elements/app";
 
 /** A request with just the parts the routes read. */
 export function fakeRequest(params: Record<string, string> = {}, query: Record<string, string> = {}): any {
@@ -20,19 +20,19 @@ export function unique(value: string): string {
 }
 
 export function signInWriter() {
-  let user = sql<{ id: string }>(`
+  let user = db.query<{ id: string }>`
     insert into users (email, name, passwordHash)
     values (${unique("writer@test.dev")}, 'Test Writer', crypt('pw', genSalt('bf', 4)))
     returning id
-  `).firstOrThrow();
+  `.firstOrThrow();
 
   session.login({ userId: user.id, userName: "Test Writer", role: "writer" });
 }
 
 export function signInReader(email: string, plan: "free" | "paid") {
-  let sub = sql<{ id: string; email: string; unsubscribeToken: string }>(`
+  let sub = db.query<{ id: string; email: string; unsubscribeToken: string }>`
     insert into subscribers (email, plan) values (${unique(email)}, ${plan}) returning id, email, unsubscribeToken
-  `).firstOrThrow();
+  `.firstOrThrow();
 
   session.login({ userId: sub.id, userName: sub.email, role: "reader" });
 
@@ -43,10 +43,10 @@ export function signInReader(email: string, plan: "free" | "paid") {
 export function addPost(name: string, access: "free" | "paid", body = "One.\n\nTwo.\n\nThree, the paid part."): string {
   let slug = unique(name);
 
-  sql(`
+  db.query`
     insert into posts (title, slug, body, access, publishAt, sentAt)
     values (${slug}, ${slug}, ${body}, ${access}, now() - interval '1 day', now() - interval '1 day')
-  `);
+  `;
 
   return slug;
 }

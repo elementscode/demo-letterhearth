@@ -1,13 +1,13 @@
-import { test, assert, equal, errorf, session, sql, AuthError } from "@elements/app";
+import { test, assert, equal, errorf, session, AuthError, db } from "@elements/app";
 import { writerSignin, WRITER_DEMO } from "#app/shared/services/auth";
 
 test("sign in", () => {
   test("the writer signs in with a password", () => {
-    sql(`
+    db.query`
       insert into users (email, name, passwordHash)
       values (${WRITER_DEMO.email}, 'Maren Holt', crypt(${WRITER_DEMO.password}, genSalt('bf', 4)))
       on conflict (email) do update set passwordHash = excluded.passwordHash
-    `);
+    `;
 
     writerSignin(WRITER_DEMO.email.toUpperCase(), WRITER_DEMO.password);
 
@@ -15,11 +15,11 @@ test("sign in", () => {
   });
 
   test("a wrong password is refused", () => {
-    sql(`
+    db.query`
       insert into users (email, name, passwordHash)
       values (${WRITER_DEMO.email}, 'Maren Holt', crypt(${WRITER_DEMO.password}, genSalt('bf', 4)))
       on conflict (email) do update set passwordHash = excluded.passwordHash
-    `);
+    `;
 
     try {
       writerSignin(WRITER_DEMO.email, "wrong");

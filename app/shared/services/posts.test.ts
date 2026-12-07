@@ -1,4 +1,4 @@
-import { test, assert, equal, errorf, session, sql, AuthError, ForbiddenError } from "@elements/app";
+import { test, assert, equal, errorf, session, AuthError, ForbiddenError, db } from "@elements/app";
 import {
   excerpt,
   listPublished,
@@ -13,22 +13,22 @@ import { unique } from "#app/shared/testing/fixtures";
 const BODY = "First paragraph.\n\nSecond paragraph.\n\n## Later\n\nThird paragraph, for paid readers.";
 
 function signInWriter() {
-  let user = sql<{ id: string }>(`
+  let user = db.query<{ id: string }>`
     insert into users (email, name, passwordHash)
     values (${unique("writer@test.dev")}, 'Test Writer', crypt('pw', genSalt('bf', 4)))
     returning id
-  `).firstOrThrow();
+  `.firstOrThrow();
 
   session.login({ userId: user.id, userName: "Test Writer", role: "writer" });
 }
 
 function addSubscriber(email: string, plan: "free" | "paid", emailsEnabled = true) {
-  sql(`insert into subscribers (email, plan, emailsEnabled) values (${unique(email)}, ${plan}, ${emailsEnabled})`);
+  db.query`insert into subscribers (email, plan, emailsEnabled) values (${unique(email)}, ${plan}, ${emailsEnabled})`;
 }
 
 /** How many readers take email right now, before a test adds its own. */
 function mailingListSize(): number {
-  return sql<{ n: number }>(`select count(*)::int as n from subscribers where emailsEnabled`).firstOrThrow().n;
+  return db.query<{ n: number }>`select count(*)::int as n from subscribers where emailsEnabled`.firstOrThrow().n;
 }
 
 test("posts", () => {
@@ -68,7 +68,7 @@ test("posts", () => {
       assert(err instanceof AuthError, `got ${err}`);
     }
 
-    let sub = sql<{ id: string }>(`insert into subscribers (email) values (${unique("r@test.dev")}) returning id`).firstOrThrow();
+    let sub = db.query<{ id: string }>`insert into subscribers (email) values (${unique("r@test.dev")}) returning id`.firstOrThrow();
     session.login({ userId: sub.id, userName: "r@test.dev", role: "reader" });
 
     try {
@@ -103,17 +103,15 @@ test("posts", () => {
     equal(publishDuePosts(), 1);
     equal(publishDuePosts(), 0, "a sent post is never sent again");
 
-    let row = sql<{ recipientCount: number; sentAt: Date | null }>(
-      `select recipientCount, sentAt from posts where id = ${post.id}`,
-    ).firstOrThrow();
+    let row = db.query<{ recipientCount: number; sentAt: Date | null }>`select recipientCount, sentAt from posts where id = ${post.id}`.firstOrThrow();
 
     equal(row.recipientCount, list + 2);
     assert(row.sentAt !== null);
 
-    let jobs = sql<{ n: number }>(`
+    let jobs = db.query<{ n: number }>`
       select count(*)::int as n from elements.jobs
       where path like '%SendPostEmailJob' and fields->>'postId' = ${post.id}
-    `).firstOrThrow();
+    `.firstOrThrow();
 
     equal(jobs.n, list + 2);
 
@@ -131,7 +129,7 @@ test("posts", () => {
     equal(publishDuePosts(), 0);
     assert(!archived(), "a scheduled post reached the archive early");
 
-    sql(`update posts set publishAt = now() - interval '1 minute' where id = ${post.id}`);
+    db.query`update posts set publishAt = now() - interval '1 minute' where id = ${post.id}`;
 
     equal(publishDuePosts(), 1);
     assert(archived(), "the post did not reach the archive");

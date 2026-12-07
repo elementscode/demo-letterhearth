@@ -1,4 +1,4 @@
-import { Job, sql, tx } from "@elements/app";
+import { Job, db } from "@elements/app";
 import { queuePostEmails } from "#app/jobs/send-post-email";
 
 export interface PublishDuePostsJobFields {}
@@ -14,16 +14,16 @@ export class PublishDuePostsJob extends Job<PublishDuePostsJobFields> {
 }
 
 export function publishDuePosts(): number {
-  return tx(() => {
-    let due = sql<{ id: string }>(`
+  return db.tx(() => {
+    let due = db.query<{ id: string }>`
       update posts set sentAt = now()
        where publishAt is not null and publishAt <= now() and sentAt is null
       returning id
-    `).all();
+    `.all();
 
     for (let post of due) {
       let count = queuePostEmails(post.id);
-      sql(`update posts set recipientCount = ${count} where id = ${post.id}`);
+      db.query`update posts set recipientCount = ${count} where id = ${post.id}`;
     }
 
     return due.length;

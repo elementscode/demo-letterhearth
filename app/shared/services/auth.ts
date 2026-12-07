@@ -1,4 +1,4 @@
-import { sql, session, AuthError, ForbiddenError } from "@elements/app";
+import { session, AuthError, ForbiddenError, db } from "@elements/app";
 
 export const WRITER_DEMO = {
   email: "maren@letterhearth.com",
@@ -10,7 +10,7 @@ export function isWriter(): boolean {
     return false;
   }
 
-  return !sql(`select 1 from users where id = ${session.getOrThrow("userId")}`).empty();
+  return !db.query`select 1 from users where id = ${session.getOrThrow("userId")}`.empty();
 }
 
 /** The guard at the top of every writer route and rpc. */
@@ -30,10 +30,10 @@ export function writerSignin(email: string, password: string) {
     throw new AuthError("enter your email and password");
   }
 
-  let user = sql<{ id: string; name: string }>(`
+  let user = db.query<{ id: string; name: string }>`
     select id, name from users
     where email = ${address} and passwordHash = crypt(${password}, passwordHash)
-  `).first();
+  `.first();
 
   if (!user) {
     throw new AuthError("invalid email or password");

@@ -1,4 +1,4 @@
-import { Job, email, sql } from "@elements/app";
+import { Job, email, db } from "@elements/app";
 import PostEmail from "#app/emails/post";
 import { getById, renderMarkdown, teaserMarkdown } from "#app/shared/services/posts";
 import { getSubscriber, unsubscribeHeaders } from "#app/shared/services/subscribers";
@@ -61,7 +61,7 @@ export function postEmailFor(
 
 /** Queues a post's emails to every subscriber who takes email. */
 export function queuePostEmails(postId: string): number {
-  let recipients = sql<{ id: string }>(`select id from subscribers where emailsEnabled`).all();
+  let recipients = db.query<{ id: string }>`select id from subscribers where emailsEnabled`.all();
 
   for (let r of recipients) {
     new SendPostEmailJob({ postId, subscriberId: r.id }).schedule({
