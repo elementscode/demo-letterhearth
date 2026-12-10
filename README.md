@@ -1,12 +1,10 @@
 ![A paid newsletter with card subscriptions, built by Claude Code on Elements: a paid post showing its first two paragraphs fading into a subscribe prompt with free and $8 per month plans.](https://elements.dev/demos/01a0f455-f25d-784c-a9d9-35a5841308ce/poster?v=a22b5b3aa879)
 
-# A paid newsletter with card subscriptions, built by Claude Code on Elements
+# Build your own paid newsletter
 
-> Letterhearth is a full-stack app built with Claude Code on Elements.
+This repo is a finished paid newsletter, built by Claude Code on Elements. One command runs your own copy. Use the app as it is, or ask Claude Code for the changes you want.
 
-Free or $8 per month subscriptions by card, a teaser on paid posts, and markdown posts the writer schedules and emails.
-
-Use this demo as inspiration, or as the starting point for your own app. Your agent creates a new app with this one as the scaffold, and you prompt it to add whatever features you want. The [demo page](https://elements.dev/demos/01a0f455-f25d-784c-a9d9-35a5841308ce) has the prompt that built this app.
+Free or $8 per month subscriptions by card, a teaser on paid posts, and markdown posts the writer schedules and emails. The [demo page](https://elements.dev/demos/01a0f455-f25d-784c-a9d9-35a5841308ce) has the prompt that built this app. The source is MIT licensed.
 
 ## Run it on your machine
 
